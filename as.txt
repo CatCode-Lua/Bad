@@ -1,0 +1,92 @@
+-- CONFIGURACIÓN DE RUTA (Usando la que ya te funcionó)
+local folderPath = "Análisis Spys"
+local subFolderPath = folderPath .. "/Semi invisible Spy"
+local filePath = subFolderPath .. "/Spy log.txt"
+
+if not isfolder(folderPath) then makefolder(folderPath) end
+if not isfolder(subFolderPath) then makefolder(subFolderPath) end
+
+local function log(tag, message)
+    local timestamp = os.date("%X")
+    local formattedMessage = string.format("[%s] [%s] %s\n", timestamp, tag, message)
+    appendfile(filePath, formattedMessage)
+end
+
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local root = char:WaitForChild("HumanoidRootPart")
+local hum = char:WaitForChild("Humanoid")
+
+log("SISTEMA", "--- INICIO DE MONITOREO AVANZADO OP ---")
+
+-- 1. MONITOR DE ESTADOS DETALLADO (Humanoid)
+-- Registra exactamente qué está haciendo el personaje (Sentado, Cayendo, etc.)
+hum.StateChanged:Connect(function(old, new)
+    local stateName = tostring(new):gsub("Enum.HumanoidStateType.", "")
+    log("HUMANOIDE", "Estado: " .. stateName)
+    
+    -[span_1](start_span)- Alerta si entra en estados que suelen usarse para bypass[span_1](end_span)
+    if new == Enum.HumanoidStateType.PlatformStanding or new == Enum.HumanoidStateType.Physics then
+        log("ALERTA", "Estado de física especial activado (Posible Bypass)")
+    end
+end)
+
+-- 2. DETECTOR DE FÍSICA Y NO-CLIP (Cada 0.5 segundos)
+task.spawn(function()
+    while task.wait(0.5) do
+        -- Detección de No-Clip (Si atraviesa paredes)
+        local noclip = not root.CanCollide
+        
+        -- Detección de Anclaje (Si el servidor te congeló)
+        local anchored = root.Anchored
+        
+        -[span_2](start_span)- Detección de HipHeight (Para ver si te hunden por propiedad)[span_2](end_span)
+        local hh = hum.HipHeight
+        
+        log("FÍSICA", string.format("No-Clip: %s | Anclado: %s | HipHeight: %.2f", 
+            tostring(noclip), tostring(anchored), hh))
+    end
+end)
+
+-- 3. DETECTOR DE DATOS FALSOS (Networking / CFrame)
+-- Comparamos la posición que ves tú vs la que el script envía al servidor
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+    local args = {...}
+    
+    if (method == "FireServer" or method == "InvokeServer") and self.Name ~= "Ping" then
+        -[span_3](start_span)- Capturamos los argumentos del Remote[span_3](end_span)
+        local argString = game:GetService("HttpService"):JSONEncode(args)
+        
+        -[span_4](start_span)- Verificamos si están mandando coordenadas[span_4](end_span)
+        log("RED", "Evento: " .. self.Name .. " | Args: " .. argString)
+        
+        -- Lógica de "Dato Falso": Si el Remote envía una posición muy distinta a la real
+        -- (Esto depende de qué nombres de remotos use el juego que investigas)
+    end
+    
+    return oldNamecall(self, ...)
+end))
+
+-- 4. TELEMETRÍA DE CFRAME E INVERSIÓN
+task.spawn(function()
+    while task.wait(1) do
+        local cf = root.CFrame
+        local pos = cf.Position
+        local _, _, rz = cf:ToEulerAnglesXYZ()
+        
+        -[span_5](start_span)- Detectar si está "patas arriba" (Cerca de 180 grados / 3.14 radianes)[span_5](end_span)
+        local isUpsideDown = math.abs(math.abs(rz) - math.pi) < 0.2
+        
+        log("CFRAME", string.format("Pos: %.2f, %.2f, %.2f | Invertido: %s", 
+            pos.X, pos.Y, pos.Z, tostring(isUpsideDown)))
+            
+        -[span_6](start_span)- Si detectamos que está bajo el suelo (Y negativa)[span_6](end_span)
+        if pos.Y < -2 then
+            log("AVISO", "Personaje detectado bajo el nivel del suelo")
+        end
+    end
+end)
+
+print("Espí OP activado. Revisa tu carpeta 'workspace/" .. subFolderPath .. "'")
